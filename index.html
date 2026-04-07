@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#1976d2">
     <title>Обход - Склад</title>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <style>
         :root { --primary: #1976d2; --success: #4caf50; --warning: #ff9800; --danger: #f44336; --bg: #f5f5f5; --card-bg: #ffffff; --text: #333333; }
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -17,8 +18,9 @@
         .patrol-card h3 { font-size: 14px; margin-bottom: 10px; color: #333; }
         select, input[type="text"] { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; background: #fafafa; margin-bottom: 10px; }
         select:focus, input:focus { border-color: var(--primary); outline: none; background: #fff; }
-        .scan-btn { width: 100%; padding: 20px; background: linear-gradient(135deg, #1976d2, #1565c0); color: white; border: none; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; }
-        .scan-btn:active { opacity: 0.9; }
+        .btn { width: 100%; padding: 18px; background: linear-gradient(135deg, #1976d2, #1565c0); color: white; border: none; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
+        .btn:active { opacity: 0.9; }
+        .btn-secondary { background: linear-gradient(135deg, #666, #555); }
         .progress-card { background: white; border-radius: 12px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
         .progress-bar { height: 10px; background: #e0e0e0; border-radius: 5px; overflow: hidden; margin: 10px 0; }
         .progress-fill { height: 100%; background: linear-gradient(90deg, #1976d2, #4caf50); transition: width 0.3s; }
@@ -43,6 +45,14 @@
         .complete-btn.show { display: block; }
         .toast { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 10px 20px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 200; }
         .toast.show { opacity: 1; }
+        .scanner-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.95); z-index: 1000; display: none; flex-direction: column; }
+        .scanner-modal.show { display: flex; }
+        .scanner-header { padding: 15px; text-align: center; color: white; background: rgba(0,0,0,0.5); }
+        .scanner-close { position: absolute; top: 15px; right: 15px; background: white; border: none; border-radius: 50%; width: 40px; height: 40px; font-size: 20px; cursor: pointer; }
+        #reader { flex: 1; width: 100%; }
+        .manual-area { padding: 20px; background: white; }
+        .manual-area input { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; margin-bottom: 10px; text-transform: uppercase; }
+        .manual-area button { width: 100%; padding: 15px; background: #1976d2; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
     </style>
 </head>
 <body>
@@ -61,7 +71,7 @@
             <option value="Сергеев Олег Павлович">Сергеев Олег Павлович</option>
             <option value="Гритчин Андрей Владимирович">Гритчин Андрей Владимирович</option>
         </select>
-        <button class="scan-btn" onclick="startPatrol()">🚀 Начать обход</button>
+        <button class="btn" onclick="startPatrol()">🚀 Начать обход</button>
     </div>
     <div class="progress-card" id="progressCard" style="display:none;">
         <h3>📊 Прогресс обхода</h3>
@@ -71,14 +81,25 @@
             <span id="percentText">0%</span>
         </div>
     </div>
-    <button class="scan-btn" id="inputBtn" style="display:none;" onclick="toggleManualInput()">⌨️ Ввести ID точки</button>
+    <button class="btn" id="scanBtn" style="display:none;" onclick="openScanner()">📷 Сканировать QR-код</button>
+    <button class="btn btn-secondary" id="manualBtn" style="display:none;" onclick="toggleManualInput()">⌨️ Ввести ID вручную</button>
     <div id="manualInputArea" style="display:none;background:white;border-radius:12px;padding:15px;margin-bottom:15px;box-shadow:0 2px 8px rgba(0,0,0,0.1);">
         <h3 style="font-size:14px;margin-bottom:10px;">Введите ID точки</h3>
-        <input type="text" id="manualPointId" placeholder="Например: DGU-01" style="text-transform:uppercase;margin-bottom:10px;">
-        <button onclick="manualPointInput()" style="width:100%;padding:15px;background:#1976d2;color:white;border:none;border-radius:8px;font-size:16px;font-weight:bold;cursor:pointer;">Ввести</button>
+        <input type="text" id="manualPointId" placeholder="Например: DGU-01">
+        <button onclick="manualPointInput()">Ввести</button>
     </div>
     <button class="complete-btn" id="completeBtn" onclick="completePatrol()">✅ Завершить обход</button>
     <div id="pointsList"></div>
+</div>
+<div class="scanner-modal" id="scannerModal">
+    <button class="scanner-close" onclick="closeScanner()">✕</button>
+    <div class="scanner-header"><h3>📷 Наведите камеру на QR-код</h3></div>
+    <div id="reader"></div>
+    <div class="manual-area">
+        <p style="margin-bottom:10px;color:#666;text-align:center;">Не сканируется? Введите ID:</p>
+        <input type="text" id="scannerManualId" placeholder="Например: DGU-01">
+        <button onclick="scannerManualInput()">Ввести</button>
+    </div>
 </div>
 <div class="toast" id="toast">✅ Точка пройдена</div>
 <script>
@@ -96,10 +117,12 @@
     ];
     let scannedPoints = [];
     let currentPoint = null;
+    let html5QrCode = null;
     function startPatrol() {
         const guard = document.getElementById('guardSelect').value;
         if (!guard) { alert('Выберите дежурного!'); return; }
-        document.getElementById('inputBtn').style.display = 'block';
+        document.getElementById('scanBtn').style.display = 'block';
+        document.getElementById('manualBtn').style.display = 'block';
         document.getElementById('progressCard').style.display = 'block';
         document.querySelector('.header .subtitle').innerText = '👤 ' + guard;
         renderPoints();
@@ -119,18 +142,57 @@
             return '<div class="point-card ' + status + '"><div class="point-header"><span class="point-id">' + point.id + '</span><span class="point-status ' + (scanned ? status : 'pending') + '">' + statusText + '</span></div><div class="point-name">' + point.name + '</div>' + (scanned ? '<div class="point-time">🕐 ' + scanned.time + '</div>' : '') + (scanned && scanned.issue ? '<div style="margin-top:8px;font-size:13px;color:#ff9800;">📝 ' + scanned.issue + '</div>' : '') + '</div>';
         }).join('');
     }
+    function openScanner() {
+        document.getElementById('scannerModal').classList.add('show');
+        document.getElementById('scannerManualId').value = '';
+        if (html5QrCode) { html5QrCode.clear(); html5QrCode = null; }
+        html5QrCode = new Html5Qrcode("reader");
+        Html5Qrcode.getCameras().then(devices => {
+            if (devices && devices.length) {
+                const cameraId = devices.length > 1 ? devices[devices.length - 1].id : devices[0].id;
+                html5QrCode.start(cameraId, { fps: 10, qrbox: { width: 250, height: 250 } }, onScanSuccess, onScanFailure).catch(err => {
+                    console.error('Scanner error:', err);
+                    showToast('Камера недоступна. Введите ID вручную.');
+                });
+            } else {
+                showToast('Камера не найдена. Введите ID вручную.');
+            }
+        }).catch(err => {
+            console.error('Camera error:', err);
+            showToast('Нет доступа к камере. Введите ID вручную.');
+        });
+    }
+    function closeScanner() {
+        document.getElementById('scannerModal').classList.remove('show');
+        if (html5QrCode) {
+            html5QrCode.stop().catch(() => {}).finally(() => { html5QrCode.clear(); html5QrCode = null; });
+        }
+    }
+    function onScanSuccess(decodedText) {
+        let pointId = decodedText.trim();
+        try { const data = JSON.parse(decodedText); pointId = data.id || pointId; } catch(e) {}
+        processPoint(pointId);
+    }
+    function onScanFailure(err) { }
+    function scannerManualInput() {
+        const pointId = document.getElementById('scannerManualId').value.trim().toUpperCase();
+        if (pointId) processPoint(pointId);
+    }
     function toggleManualInput() {
         const area = document.getElementById('manualInputArea');
         area.style.display = area.style.display === 'none' ? 'block' : 'none';
     }
     function manualPointInput() {
         const pointId = document.getElementById('manualPointId').value.trim().toUpperCase();
-        if (!pointId) { alert('Введите ID точки!'); return; }
+        if (pointId) processPoint(pointId);
+    }
+    function processPoint(pointId) {
         const point = patrolPoints.find(p => p.id === pointId);
         if (!point) { showToast('❌ Точка не найдена: ' + pointId); return; }
         const alreadyScanned = scannedPoints.find(s => s.id === pointId);
         if (alreadyScanned) { showToast('⚠️ Точка уже пройдена'); return; }
         currentPoint = point;
+        closeScanner();
         showPointDialog(point);
         document.getElementById('manualPointId').value = '';
         document.getElementById('manualInputArea').style.display = 'none';
